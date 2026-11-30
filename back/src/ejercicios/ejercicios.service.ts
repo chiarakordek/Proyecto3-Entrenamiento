@@ -3,38 +3,38 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { error, ErrorDominio, noEncontrado } from '../comun/errores';
 import { nuevoId } from '../comun/util';
-import { GRUPOS_POR_TIPO, tipoDeGrupo } from '../dominio/clasificacion';
 import type { ErrorRegla } from '../dominio/reglas';
 import type { Ejercicio } from '../dominio/tipos';
-import { EjercicioEntidad } from '../entidades/ejercicio.entidad';
-import { aEjercicio } from '../entidades/mapeos';
-import { PlanEntidad } from '../entidades/plan.entidad';
-import { SesionEntidad } from '../entidades/sesion.entidad';
-import { UsuarioEntidad } from '../entidades/usuario.entidad';
+import { EjercicioEntidad, GrupoMuscularEntidad } from '../entidades/catalogo.entidades';
+import { AlumnoEntidad } from '../entidades/personas.entidades';
+import { DetallePlanEntidad, DiaPlanEntidad, PlanEntrenamientoEntidad } from '../entidades/plan.entidades';
+import { aEjercicio } from '../lectura/ensamblador';
+import { LecturaService } from '../lectura/lectura.service';
 import type { EjercicioDto } from './dto';
-
-const GRUPOS_VALIDOS = Object.values(GRUPOS_POR_TIPO).flat();
 
 @Injectable()
 export class EjerciciosService {
   constructor(
     @InjectRepository(EjercicioEntidad) private readonly ejercicios: Repository<EjercicioEntidad>,
-    @InjectRepository(PlanEntidad) private readonly planes: Repository<PlanEntidad>,
-    @InjectRepository(SesionEntidad) private readonly sesiones: Repository<SesionEntidad>,
-    @InjectRepository(UsuarioEntidad) private readonly usuarios: Repository<UsuarioEntidad>,
+    @InjectRepository(GrupoMuscularEntidad) private readonly grupos: Repository<GrupoMuscularEntidad>,
+    @InjectRepository(DetallePlanEntidad) private readonly detalles: Repository<DetallePlanEntidad>,
+    @InjectRepository(DiaPlanEntidad) private readonly dias: Repository<DiaPlanEntidad>,
+    @InjectRepository(PlanEntrenamientoEntidad) private readonly planes: Repository<PlanEntrenamientoEntidad>,
+    @InjectRepository(AlumnoEntidad) private readonly alumnos: Repository<AlumnoEntidad>,
+    private readonly lectura: LecturaService,
   ) {}
 
-  async listar(): Promise<Ejercicio[]> {
-    return (await this.ejercicios.find({ order: { nombre: 'ASC' } })).map(aEjercicio);
+  listar(): Promise<Ejercicio[]> {
+    return this.lectura.catalogo();
   }
 
-  /** Alta (sin id) o modificación (con id). El tipo sale del grupo muscular. */
+  /** Alta (sin id) o modificación (con id). El tipo sale del grupo muscular (FK). */
   async guardar(dto: EjercicioDto, id?: string): Promise<Ejercicio> {
     const nombre = dto.nombre.trim();
     const errores: ErrorRegla[] = [];
     if (nombre.length < 3) errores.push({ campo: 'nombre', mensaje: 'El nombre tiene que tener al menos 3 letras.' });
     if (dto.descripcion.trim().length < 10) errores.push({ campo: 'descripcion', mensaje: 'Describí la técnica en al menos una oración.' });
-    if (!GRUPOS_VALIDOS.includes(dto.grupo)) errores.push({ campo: 'grupo', mensaje: 'Elegí un grupo muscular de la clasificación.' });
+    if (!(await this.grupos.exist({ where: { id: dto.grupo } }))) errores.push({ campo: 'grupo', mensaje: 'Elegí un grupo muscular de la clasificación.' });
     if (dto.videoUrl && !/^https?:\/\/\S+\.\S+/.test(dto.videoUrl.trim())) {
       errores.push({ campo: 'videoUrl', mensaje: 'El link del video tiene que empezar con http:// o https://.' });
     }
@@ -50,9 +50,8 @@ export class EjerciciosService {
     const entidad = this.ejercicios.create({
       id: id ?? nuevoId('ej'),
       nombre,
-      descripcion: dto.descripcion.trim(),
-      grupo: dto.grupo,
-      tipo: tipoDeGrupo(dto.grupo),
+      descripcionTecnica: dto.descripcion.trim(),
+      grupoMuscularId: dto.grupo,
       medicion: dto.medicion,
       equipo: dto.equipo?.trim() || null,
       videoUrl: dto.videoUrl?.trim() || null,
@@ -61,16 +60,19 @@ export class EjerciciosService {
     return aEjercicio(entidad);
   }
 
-  /** Baja (PPT: "alta-baja-modificación"). Solo si nunca se usó, para no romper planes ni historiales. */
+  /** Baja (PPT: "alta-baja-modificación"). Solo si ningún plan lo usa (y por lo tanto ninguna serie registrada). */
   async eliminar(id: string): Promise<void> {
     if (!(await this.ejercicios.exist({ where: { id } }))) throw noEncontrado('El ejercicio');
-    const enPlan = (await this.planes.find()).find((p) => p.dias.some((d) => d.items.some((i) => i.ejercicioId === id)));
-    if (enPlan) {
-      const alumno = await this.usuarios.findOneBy({ id: enPlan.alumnoId });
-      throw error('ejercicio', `Está en el plan "${enPlan.nombre}"${alumno ? ` de ${alumno.nombre}` : ''}. Sacalo del plan antes de borrarlo.`);
+    const uso = await this.detalles.findOneBy({ ejercicioId: id });
+    if (uso) {
+      const dia = await this.dias.findOneBy({ id: uso.diaPlanId });
+      const plan = dia ? await this.planes.findOneBy({ id: dia.planId }) : null;
+      const alumno = plan ? await this.alumnos.findOneBy({ id: plan.alumnoId }) : null;
+      throw error(
+        'ejercicio',
+        `Está en el plan "${plan?.nombre ?? ''}"${alumno ? ` de ${alumno.nombre} ${alumno.apellido}` : ''}. Sacalo del plan antes de borrarlo.`,
+      );
     }
-    const enSesion = (await this.sesiones.find()).some((s) => s.ejercicios.some((e) => e.ejercicioId === id));
-    if (enSesion) throw error('ejercicio', 'Ya hay sesiones registradas con este ejercicio: borrarlo dejaría historiales incompletos.');
     await this.ejercicios.delete({ id });
   }
 }

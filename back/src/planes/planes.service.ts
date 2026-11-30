@@ -1,14 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Not, Repository } from 'typeorm';
+import { DataSource, In, Not, Repository, type EntityManager } from 'typeorm';
 import { AlumnosService } from '../alumnos/alumnos.service';
 import { error, ErrorDominio } from '../comun/errores';
 import { ahora, nuevoId } from '../comun/util';
 import { validarPlan } from '../dominio/reglas';
 import type { DiaPlan, ItemPlan, NumeroDia, Plan } from '../dominio/tipos';
-import { EjercicioEntidad } from '../entidades/ejercicio.entidad';
-import { aEjercicio, aPlan } from '../entidades/mapeos';
-import { PlanEntidad } from '../entidades/plan.entidad';
+import { EjercicioEntidad } from '../entidades/catalogo.entidades';
+import { DetallePlanEntidad, DiaPlanEntidad, PlanEntrenamientoEntidad } from '../entidades/plan.entidades';
+import { SerieRegistradaEntidad } from '../entidades/sesion.entidades';
+import { aEjercicio } from '../lectura/ensamblador';
+import { LecturaService } from '../lectura/lectura.service';
 import type { GuardarPlanDto } from './dto';
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
@@ -44,20 +46,18 @@ function diasLimpios(entrada: unknown): [DiaPlan, DiaPlan, DiaPlan] {
 @Injectable()
 export class PlanesService {
   constructor(
-    @InjectRepository(PlanEntidad) private readonly planes: Repository<PlanEntidad>,
+    @InjectRepository(PlanEntrenamientoEntidad) private readonly planes: Repository<PlanEntrenamientoEntidad>,
     @InjectRepository(EjercicioEntidad) private readonly ejercicios: Repository<EjercicioEntidad>,
     private readonly alumnos: AlumnosService,
+    private readonly lectura: LecturaService,
     private readonly db: DataSource,
   ) {}
 
-  async delEntrenador(entrenadorId: string): Promise<Plan[]> {
-    return (await this.planes.find({ where: { entrenadorId }, order: { creadoEn: 'ASC' } })).map(aPlan);
-  }
-
   /**
-   * Guarda un plan (nuevo o existente). Con asignar=true queda ACTIVO y el plan activo anterior
-   * del alumno pasa a FINALIZADO. otrosAlumnoIds: el documento pide asignar "a uno o varios alumnos";
-   * cada uno recibe su copia. Devuelve todos los planes del entrenador.
+   * Guarda un plan (nuevo o existente) en plan_entrenamiento, dia_plan y detalle_plan.
+   * Con asignar=true queda ACTIVO y el plan activo anterior del alumno pasa a FINALIZADO.
+   * otrosAlumnoIds: el documento pide asignar "a uno o varios alumnos"; cada uno recibe su copia.
+   * Devuelve todos los planes del entrenador.
    */
   async guardar(entrenadorId: string, dto: GuardarPlanDto): Promise<Plan[]> {
     const entrada = dto.plan as unknown as Record<string, unknown>;
@@ -90,27 +90,102 @@ export class PlanesService {
     plan.estado = dto.asignar ? 'ACTIVO' : existente?.estado === 'ACTIVO' ? 'ACTIVO' : 'BORRADOR';
 
     await this.db.transaction(async (m) => {
-      const repo = m.getRepository(PlanEntidad);
-      const activar = async (p: Plan) => {
-        // Un alumno tiene un solo plan activo: el anterior pasa a finalizado.
-        await repo.update({ alumnoId: p.alumnoId, estado: 'ACTIVO', id: Not(p.id) }, { estado: 'FINALIZADO' });
-        await repo.save(repo.create(p));
-      };
-      if (plan.estado === 'ACTIVO') await activar(plan);
-      else await repo.save(repo.create(plan));
+      await this.escribir(m, plan, Boolean(existente));
       if (dto.asignar) {
         for (const alumnoId of otros) {
-          await activar({
-            ...plan,
-            id: nuevoId('plan'),
-            alumnoId,
-            creadoEn: ahora(),
-            dias: plan.dias.map((d) => ({ ...d, items: d.items.map((i) => ({ ...i, id: nuevoId('it') })) })) as Plan['dias'],
-          });
+          await this.escribir(
+            m,
+            {
+              ...plan,
+              id: nuevoId('plan'),
+              alumnoId,
+              creadoEn: ahora(),
+              dias: plan.dias.map((d) => ({ ...d, items: d.items.map((i) => ({ ...i, id: nuevoId('it') })) })) as Plan['dias'],
+            },
+            false,
+          );
         }
       }
     });
 
-    return this.delEntrenador(entrenadorId);
+    return this.lectura.planesDonde({ entrenadorId });
+  }
+
+  private async escribir(m: EntityManager, plan: Plan, existe: boolean) {
+    const repoPlan = m.getRepository(PlanEntrenamientoEntidad);
+    const repoDia = m.getRepository(DiaPlanEntidad);
+    const repoDetalle = m.getRepository(DetallePlanEntidad);
+    const repoSerie = m.getRepository(SerieRegistradaEntidad);
+
+    // Un alumno tiene un solo plan activo: el anterior pasa a finalizado.
+    if (plan.estado === 'ACTIVO') {
+      await repoPlan.update({ alumnoId: plan.alumnoId, estado: 'ACTIVO', id: Not(plan.id) }, { estado: 'FINALIZADO' });
+    }
+    await repoPlan.save({
+      id: plan.id,
+      entrenadorId: plan.entrenadorId,
+      alumnoId: plan.alumnoId,
+      nombre: plan.nombre,
+      estado: plan.estado,
+      fechaInicio: plan.vigenciaDesde,
+      fechaFin: plan.vigenciaHasta,
+      creadoEn: plan.creadoEn,
+    });
+
+    const diasActuales = existe ? await repoDia.findBy({ planId: plan.id }) : [];
+    const detallesActuales = diasActuales.length ? await repoDetalle.findBy({ diaPlanId: In(diasActuales.map((d) => d.id)) }) : [];
+    const conSeries = new Set(
+      detallesActuales.length
+        ? (await repoSerie.find({ where: { detallePlanId: In(detallesActuales.map((d) => d.id)) }, select: { detallePlanId: true } })).map(
+            (s) => s.detallePlanId,
+          )
+        : [],
+    );
+
+    // Ids de ítems: se respetan si son de este plan; si alguien manda el id de otro plan, se genera uno nuevo.
+    const propios = new Set(detallesActuales.map((d) => d.id));
+    const tomados = plan.dias.flatMap((d) => d.items.map((i) => i.id)).filter((id) => !propios.has(id));
+    const ajenos = new Set(tomados.length ? (await repoDetalle.findBy({ id: In(tomados) })).map((d) => d.id) : []);
+
+    const quedan = new Set<string>();
+    for (const dia of plan.dias) {
+      const diaId = diasActuales.find((d) => d.numeroDia === dia.numero)?.id ?? `${plan.id}-d${dia.numero}`;
+      await repoDia.save({ id: diaId, planId: plan.id, numeroDia: dia.numero, titulo: dia.titulo ?? null });
+
+      for (const [orden, item] of dia.items.entries()) {
+        const id = ajenos.has(item.id) ? nuevoId('it') : item.id;
+        const anterior = detallesActuales.find((d) => d.id === id);
+        if (anterior && conSeries.has(id) && (anterior.ejercicioId !== item.ejercicioId || anterior.diaPlanId !== diaId)) {
+          throw error(
+            `item-${id}`,
+            'Ese ejercicio ya tiene series registradas: no se puede cambiar por otro ni pasar a otro día. Para sustituirlo, armá un plan nuevo (el actual queda en el historial).',
+          );
+        }
+        quedan.add(id);
+        await repoDetalle.save({
+          id,
+          diaPlanId: diaId,
+          ejercicioId: item.ejercicioId,
+          orden: orden + 1,
+          series: item.series,
+          repeticiones: item.repeticiones ?? null,
+          repeticionesMax: item.repeticionesMax ?? null,
+          tiempoSeg: item.tiempoSeg ?? null,
+          descansoSeg: item.descansoSeg,
+          pesoSugeridoKg: item.cargaKg ?? null,
+          notasTecnicas: item.notas ?? null,
+        });
+      }
+    }
+
+    const sacados = detallesActuales.filter((d) => !quedan.has(d.id));
+    const conHistorial = sacados.filter((d) => conSeries.has(d.id));
+    if (conHistorial.length) {
+      throw error(
+        'plan',
+        'Sacaste ejercicios que ya tienen series registradas. Para sustituirlos, armá un plan nuevo: el actual queda en el historial.',
+      );
+    }
+    if (sacados.length) await repoDetalle.delete({ id: In(sacados.map((d) => d.id)) });
   }
 }

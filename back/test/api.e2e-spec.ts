@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
+import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { configurarApp } from '../src/configurar';
 import type { Plan } from '../src/dominio/tipos';
@@ -185,6 +186,77 @@ describe('alumnos y objetivo', () => {
     expect(ok.pesos.at(-1)).toMatchObject({ kg: 93 });
     const fuerza = (await api().put('/api/yo/meta').set(auth).send({ objetivo: 'FUERZA', pesoActualKg: 92, pesoIdealKg: 80 }).expect(200)).body;
     expect(fuerza.meta.pesoIdealKg).toBeUndefined();
+  });
+});
+
+describe('esquema del DER', () => {
+  const db = () => app.get(DataSource);
+
+  it('tiene las 12 tablas del DER', async () => {
+    const tablas = (await db().query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`)).map(
+      (t: { name: string }) => t.name,
+    );
+    expect(tablas.sort()).toEqual(
+      [
+        'alumno',
+        'detalle_plan',
+        'dia_plan',
+        'ejercicio',
+        'entrenador',
+        'grupo_muscular',
+        'objetivo',
+        'plan_entrenamiento',
+        'registro_peso',
+        'serie_registrada',
+        'sesion',
+        'tipo_ejercicio',
+      ].sort(),
+    );
+  });
+
+  it('las claves foráneas están activas (como en MySQL)', async () => {
+    await expect(
+      db().query(`INSERT INTO serie_registrada (id_serie, id_sesion, id_detalle_plan, numero_serie) VALUES ('x', 'no-existe', 'no-existe', 1)`),
+    ).rejects.toThrow(/FOREIGN KEY/);
+  });
+
+  it('cada objetivo nuevo queda en el historial; la API muestra el vigente', async () => {
+    const auth = { Authorization: `Bearer ${await token('valentina@entrenamiento.test')}` };
+    await api().put('/api/yo/meta').set(auth).send({ objetivo: 'FUERZA', pesoActualKg: 59 }).expect(200);
+    const filas = await db().query(`SELECT objetivo FROM objetivo WHERE id_alumno = 'alu-3' ORDER BY fecha_definicion`);
+    expect(filas.map((f: { objetivo: string }) => f.objetivo)).toEqual(['HIPERTROFIA', 'FUERZA']);
+    const pesos = await db().query(`SELECT COUNT(*) AS n FROM registro_peso WHERE id_alumno = 'alu-3'`);
+    expect(Number(pesos[0].n)).toBe(3);
+    const yo = (await api().get('/api/auth/yo').set(auth).expect(200)).body;
+    expect(yo.meta.objetivo).toBe('FUERZA');
+  });
+
+  it('en un plan con historial se pueden ajustar cargas, pero no sacar ejercicios con series registradas', async () => {
+    const auth = { Authorization: `Bearer ${await comoEntrenador()}` };
+    const planes = (await api().get('/api/datos').set(auth).expect(200)).body.planes as Plan[];
+    const plan = planes.find((p) => p.id === 'plan-1')!;
+
+    const masCarga = structuredClone(plan);
+    masCarga.dias[0].items[0].cargaKg = 47.5;
+    const r = await api().post('/api/planes').set(auth).send({ plan: masCarga, asignar: false }).expect(201);
+    expect((r.body.planes as Plan[]).find((p) => p.id === 'plan-1')!.dias[0].items[0].cargaKg).toBe(47.5);
+
+    const sinPress = structuredClone(plan);
+    sinPress.dias[0].items = sinPress.dias[0].items.slice(1);
+    const rechazo = await api().post('/api/planes').set(auth).send({ plan: sinPress, asignar: false }).expect(400);
+    expect(rechazo.body.mensaje).toContain('armá un plan nuevo');
+  });
+
+  it('el orden de los ejercicios del día se guarda', async () => {
+    const auth = { Authorization: `Bearer ${await comoEntrenador()}` };
+    const plan = planValido('alu-4');
+    plan.dias![0].items = [
+      { id: 'o1', ejercicioId: 'ej-plancha-frontal', series: 3, tiempoSeg: 30, descansoSeg: 30 },
+      { id: 'o2', ejercicioId: 'ej-press-banca', series: 3, repeticiones: 10, descansoSeg: 60 },
+    ];
+    const r = await api().post('/api/planes').set(auth).send({ plan, asignar: true }).expect(201);
+    const guardado = (r.body.planes as Plan[]).find((p) => p.alumnoId === 'alu-4' && p.estado === 'ACTIVO')!;
+    expect(guardado.dias[0].items.map((i) => i.ejercicioId)).toEqual(['ej-plancha-frontal', 'ej-press-banca']);
   });
 });
 

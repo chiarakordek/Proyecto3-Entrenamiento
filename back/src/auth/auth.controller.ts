@@ -23,6 +23,6 @@ export class AuthController {
 
   @Get('yo')
   yo(@UsuarioActual() usuario: UsuarioToken) {
-    return this.auth.yo(usuario.id);
+    return this.auth.yo(usuario.id, usuario.rol);
   }
 }

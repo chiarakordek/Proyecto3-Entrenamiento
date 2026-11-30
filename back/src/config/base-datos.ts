@@ -1,11 +1,25 @@
 import type { TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { createConnection } from 'mysql2/promise';
-import { EjercicioEntidad } from '../entidades/ejercicio.entidad';
-import { PlanEntidad } from '../entidades/plan.entidad';
-import { SesionEntidad } from '../entidades/sesion.entidad';
-import { UsuarioEntidad } from '../entidades/usuario.entidad';
+import { EjercicioEntidad, GrupoMuscularEntidad, TipoEjercicioEntidad } from '../entidades/catalogo.entidades';
+import { AlumnoEntidad, EntrenadorEntidad, ObjetivoEntidad, RegistroPesoEntidad } from '../entidades/personas.entidades';
+import { DetallePlanEntidad, DiaPlanEntidad, PlanEntrenamientoEntidad } from '../entidades/plan.entidades';
+import { SerieRegistradaEntidad, SesionEntidad } from '../entidades/sesion.entidades';
 
-export const ENTIDADES = [UsuarioEntidad, EjercicioEntidad, PlanEntidad, SesionEntidad];
+/** Las 12 tablas del DER (ver docs/DER.md). */
+export const ENTIDADES = [
+  TipoEjercicioEntidad,
+  GrupoMuscularEntidad,
+  EjercicioEntidad,
+  EntrenadorEntidad,
+  AlumnoEntidad,
+  ObjetivoEntidad,
+  RegistroPesoEntidad,
+  PlanEntrenamientoEntidad,
+  DiaPlanEntidad,
+  DetallePlanEntidad,
+  SesionEntidad,
+  SerieRegistradaEntidad,
+];
 
 const env = (clave: string, defecto = '') => process.env[clave] ?? defecto;
 

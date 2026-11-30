@@ -16,6 +16,7 @@ import { EjerciciosController } from './ejercicios/ejercicios.controller';
 import { EjerciciosService } from './ejercicios/ejercicios.service';
 import { PlanesController } from './planes/planes.controller';
 import { PlanesService } from './planes/planes.service';
+import { LecturaService } from './lectura/lectura.service';
 import { SembradorService } from './semilla/sembrador.service';
 import { SesionesController } from './sesiones/sesiones.controller';
 import { SesionesService } from './sesiones/sesiones.service';
@@ -38,6 +39,7 @@ function secretoJwt(): string {
   ],
   controllers: [AuthController, DatosController, AlumnosController, EjerciciosController, PlanesController, SesionesController],
   providers: [
+    LecturaService,
     AuthService,
     DatosService,
     AlumnosService,

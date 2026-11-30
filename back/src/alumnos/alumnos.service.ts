@@ -1,41 +1,42 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { hash } from 'bcryptjs';
-import { Repository } from 'typeorm';
-import { RONDAS_BCRYPT } from '../auth/auth.service';
+import { DataSource, Repository } from 'typeorm';
+import { AuthService, RONDAS_BCRYPT } from '../auth/auth.service';
 import { error, ErrorDominio, noEncontrado } from '../comun/errores';
 import { ahora, nuevoId } from '../comun/util';
 import { normalizarMeta, validarMeta } from '../dominio/reglas';
-import type { Alumno, MetaAlumno, Objetivo } from '../dominio/tipos';
-import { aAlumno } from '../entidades/mapeos';
-import { UsuarioEntidad } from '../entidades/usuario.entidad';
+import type { Alumno, Objetivo } from '../dominio/tipos';
+import { AlumnoEntidad, ObjetivoEntidad, RegistroPesoEntidad } from '../entidades/personas.entidades';
+import { nombreCompleto, partirNombre } from '../lectura/ensamblador';
+import { LecturaService } from '../lectura/lectura.service';
 import type { AltaAlumnoDto, MetaDto } from './dto';
 
 export type EstadoVinculo = 'SIN_ENTRENADOR' | 'TUYO' | 'OTRO';
 
 @Injectable()
 export class AlumnosService {
-  constructor(@InjectRepository(UsuarioEntidad) private readonly usuarios: Repository<UsuarioEntidad>) {}
+  constructor(
+    @InjectRepository(AlumnoEntidad) private readonly alumnos: Repository<AlumnoEntidad>,
+    private readonly auth: AuthService,
+    private readonly lectura: LecturaService,
+    private readonly db: DataSource,
+  ) {}
 
   /** "Dar de alta" un alumno a cargo del entrenador, con una contraseña inicial. */
   async alta(entrenadorId: string, dto: AltaAlumnoDto): Promise<Alumno> {
     const email = dto.email.trim().toLowerCase();
-    if (await this.usuarios.exist({ where: { email } })) {
-      throw error('email', 'Ya hay una cuenta con ese email: vinculala en lugar de crearla.');
-    }
-    const alumno = this.usuarios.create({
+    if (await this.auth.emailEnUso(email)) throw error('email', 'Ya hay una cuenta con ese email: vinculala en lugar de crearla.');
+    const alumno = this.alumnos.create({
       id: nuevoId('alu'),
-      nombre: dto.nombre.trim(),
+      ...partirNombre(dto.nombre),
       email,
-      rol: 'ALUMNO',
       passwordHash: await hash(dto.password, RONDAS_BCRYPT),
       entrenadorId,
-      meta: null,
-      pesos: null,
-      altaEn: ahora(),
+      fechaAlta: ahora(),
     });
-    await this.usuarios.save(alumno);
-    return aAlumno(alumno);
+    await this.alumnos.save(alumno);
+    return (await this.lectura.alumno(alumno.id))!;
   }
 
   /** Para "vincular": muestra quién es y si ya tiene entrenador, sin revelar cuál. */
@@ -43,40 +44,56 @@ export class AlumnosService {
     entrenadorId: string,
     email: string,
   ): Promise<{ id: string; nombre: string; email: string; estado: EstadoVinculo; objetivo?: Objetivo } | null> {
-    const u = await this.usuarios.findOneBy({ email: email.trim().toLowerCase(), rol: 'ALUMNO' });
-    if (!u) return null;
-    const estado: EstadoVinculo = !u.entrenadorId ? 'SIN_ENTRENADOR' : u.entrenadorId === entrenadorId ? 'TUYO' : 'OTRO';
-    return { id: u.id, nombre: u.nombre, email: u.email, estado, ...(u.meta ? { objetivo: u.meta.objetivo } : {}) };
+    const fila = await this.alumnos.findOneBy({ email: email.trim().toLowerCase() });
+    if (!fila) return null;
+    const completo = (await this.lectura.alumno(fila.id))!;
+    const estado: EstadoVinculo = !fila.entrenadorId ? 'SIN_ENTRENADOR' : fila.entrenadorId === entrenadorId ? 'TUYO' : 'OTRO';
+    return {
+      id: fila.id,
+      nombre: nombreCompleto(fila.nombre, fila.apellido),
+      email: fila.email,
+      estado,
+      ...(completo.meta ? { objetivo: completo.meta.objetivo } : {}),
+    };
   }
 
   /** "Vincular" un alumno que ya tiene cuenta y no tiene entrenador. */
   async vincular(entrenadorId: string, email: string): Promise<Alumno> {
-    const u = await this.usuarios.findOneBy({ email: email.trim().toLowerCase(), rol: 'ALUMNO' });
-    if (!u) throw error('email', 'No hay ningún alumno con ese email.');
-    if (u.entrenadorId === entrenadorId) throw error('email', 'Ese alumno ya está en tu lista.');
-    if (u.entrenadorId) throw error('email', 'Ese alumno ya entrena con otro entrenador.');
-    u.entrenadorId = entrenadorId;
-    await this.usuarios.save(u);
-    return aAlumno(u);
+    const fila = await this.alumnos.findOneBy({ email: email.trim().toLowerCase() });
+    if (!fila) throw error('email', 'No hay ningún alumno con ese email.');
+    if (fila.entrenadorId === entrenadorId) throw error('email', 'Ese alumno ya está en tu lista.');
+    if (fila.entrenadorId) throw error('email', 'Ese alumno ya entrena con otro entrenador.');
+    await this.alumnos.update({ id: fila.id }, { entrenadorId });
+    return (await this.lectura.alumno(fila.id))!;
   }
 
-  /** Objetivo y peso del alumno. Cada peso informado se suma al historial. */
+  /**
+   * Objetivo y peso del alumno: se guarda un nuevo Objetivo (queda el historial)
+   * y el peso informado se suma a Registro_Peso.
+   */
   async definirMeta(alumnoId: string, dto: MetaDto): Promise<Alumno> {
     const errores = validarMeta(dto);
     if (errores.length) throw new ErrorDominio(errores);
-    const u = await this.usuarios.findOneBy({ id: alumnoId, rol: 'ALUMNO' });
-    if (!u) throw noEncontrado('El alumno');
-    const meta: MetaAlumno = normalizarMeta({ ...dto, definidaEn: ahora() });
-    u.meta = meta;
-    u.pesos = [...(u.pesos ?? []), { fecha: meta.definidaEn, kg: meta.pesoActualKg }];
-    await this.usuarios.save(u);
-    return aAlumno(u);
+    if (!(await this.alumnos.exist({ where: { id: alumnoId } }))) throw noEncontrado('El alumno');
+    const meta = normalizarMeta({ ...dto, definidaEn: ahora() });
+    await this.db.transaction(async (m) => {
+      await m.getRepository(ObjetivoEntidad).insert({
+        id: nuevoId('obj'),
+        alumnoId,
+        objetivo: meta.objetivo,
+        pesoActualKg: meta.pesoActualKg,
+        pesoIdealKg: meta.pesoIdealKg ?? null,
+        fechaDefinicion: meta.definidaEn,
+      });
+      await m.getRepository(RegistroPesoEntidad).insert({ id: nuevoId('peso'), alumnoId, fecha: meta.definidaEn, pesoKg: meta.pesoActualKg });
+    });
+    return (await this.lectura.alumno(alumnoId))!;
   }
 
   /** El entrenador solo puede operar sobre alumnos a su cargo. */
-  async alumnoDe(entrenadorId: string, alumnoId: string): Promise<UsuarioEntidad> {
-    const u = await this.usuarios.findOneBy({ id: alumnoId, rol: 'ALUMNO' });
-    if (!u || u.entrenadorId !== entrenadorId) throw error('alumno', 'Ese alumno no está a tu cargo.');
-    return u;
+  async alumnoDe(entrenadorId: string, alumnoId: string): Promise<AlumnoEntidad> {
+    const fila = await this.alumnos.findOneBy({ id: alumnoId });
+    if (!fila || fila.entrenadorId !== entrenadorId) throw error('alumno', 'Ese alumno no está a tu cargo.');
+    return fila;
   }
 }

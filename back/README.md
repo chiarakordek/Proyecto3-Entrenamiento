@@ -19,7 +19,7 @@ Al arrancar con la base vacía se cargan los datos de prueba. `npm run seed` los
 
 ## Modelo
 
-Cuatro tablas: `usuarios` (entrenadores y alumnos, con su objetivo e historial de peso), `ejercicios`, `planes` y `sesiones`. Los 3 días de un plan, y las series de una sesión, se guardan como JSON dentro de su fila: son agregados que siempre se leen y escriben enteros, y así la API devuelve exactamente la forma que usa el front.
+Las 12 tablas del DER del grupo, con claves foráneas (diagrama y cambios en [`docs/DER.md`](../docs/DER.md)): `tipo_ejercicio`, `grupo_muscular`, `ejercicio`, `entrenador`, `alumno`, `objetivo`, `registro_peso`, `plan_entrenamiento`, `dia_plan`, `detalle_plan`, `sesion` y `serie_registrada`. Las entidades están en `src/entidades`; `src/lectura` arma con esas tablas los objetos que devuelve la API (planes con sus 3 días, sesiones con sus series), así el front recibe exactamente la forma que usa.
 
 Las reglas del documento están en `src/dominio/reglas.ts` (la misma copia que `front/src/domain/reglas.ts`): el front las usa para avisar al instante y el back para que no se puedan saltear.
 

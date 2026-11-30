@@ -23,7 +23,7 @@ npm run configurar
 
 **Con XAMPP sin tocar:** su MySQL viene con usuario `root` sin contraseña, que es justo lo que trae `back/.env.example`. Alcanza con copiarlo (`copy .env.example .env`) y que el MySQL de XAMPP esté prendido. Si le pusiste contraseña, cambiá `DB_PASSWORD` (o usá `npm run configurar`).
 
-Después levantá el back. La primera vez crea las tablas y carga los datos de prueba:
+Después levantá el back. La primera vez crea las 12 tablas del DER ([`docs/DER.md`](docs/DER.md)) y carga los datos de prueba:
 
 ```powershell
 npm run start:dev
