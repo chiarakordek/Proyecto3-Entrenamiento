@@ -1,6 +1,6 @@
 # DER – Base de datos del Proyecto 3
 
-Es el DER del grupo con las correcciones necesarias para cumplir el documento del proyecto. La base del back (`back/src/entidades`) está armada exactamente así: 12 tablas y 14 claves foráneas. GitHub dibuja el diagrama de abajo automáticamente.
+Es el DER del grupo con las correcciones necesarias para cumplir el documento del proyecto. La base del back (`back/src/entidades`) tiene esas **12 tablas y 14 claves foráneas**, más una tabla de auditoría (`logro_obtenido`) que se agregó para persistir los logros del alumno. GitHub dibuja el diagrama de abajo automáticamente.
 
 ```mermaid
 erDiagram
@@ -18,6 +18,8 @@ erDiagram
     DIA_PLAN ||--o{ SESION : "se entrena en"
     SESION ||--|{ SERIE_REGISTRADA : contiene
     DETALLE_PLAN ||--o{ SERIE_REGISTRADA : "se registra en"
+    ALUMNO ||--o{ LOGRO_OBTENIDO : gana
+    SESION |o--o{ LOGRO_OBTENIDO : "se gana en"
 
     TIPO_EJERCICIO {
         varchar id_tipo_ejercicio PK
@@ -115,6 +117,13 @@ erDiagram
         int repeticiones_realizadas
         int tiempo_real_seg
     }
+    LOGRO_OBTENIDO {
+        varchar id_logro_obtenido PK
+        varchar id_alumno FK
+        varchar id_sesion FK "nulo si la sesión se borra"
+        varchar logro_id
+        varchar ganado_en
+    }
 ```
 
 ## Cambios respecto del DER original
@@ -132,6 +141,15 @@ Para pasar al dibujo del grupo:
 | PlanEntrenamiento | + `nombre`, `estado` | El estado marca el plan activo del alumno ("asignar el plan para dejarlo en estado activo"). |
 | DiaPlan | + `titulo` | Opcional, por ejemplo "Día 1: Torso / Empuje" (ejemplo del lenguaje ubicuo). |
 
+## Logros (`logro_obtenido`)
+
+Los logros no son un dato que el alumno cargue: se **derivan** de sus sesiones cerradas. La definición y el cálculo viven en `back/src/dominio/logros.ts`; `back/src/logros/logros.service.ts` los recalcula y, cuando uno se gana, lo inserta en `logro_obtenido` con la fecha y la sesión que lo desbloqueó.
+
+- `GET /api/datos` entrega `alumno.logros` (los 12, con `ganadoEn` y `progreso`).
+- `POST /api/sesiones/:id/cerrar` devuelve `{ sesion, logrosNuevos, logros }`: los recién ganados (para el festejo) y el estado completo de los 12, así el front actualiza su copia sin recalcular nada.
+- La tabla tiene un índice único `(id_alumno, logro_id)`: un logro se guarda una sola vez por alumno.
+- Al arrancar, el back hace un *backfill* para alumnos con historial previo a la tabla.
+
 ## Reglas que el DER no muestra y valida el back
 
 - Un plan tiene exactamente 3 días (1, 2 y 3) y no pueden ser iguales entre sí.
@@ -139,3 +157,4 @@ Para pasar al dibujo del grupo:
 - Una sesión cerrada (con `fecha_hora_fin`) no se puede modificar.
 - En un plan con historial se pueden ajustar cargas, series, descanso y notas, pero no sacar ni cambiar un ejercicio que ya tiene series registradas (para sustituirlo se arma un plan nuevo; el anterior queda con su historial).
 - Un ejercicio solo se puede dar de baja si ningún plan lo usa.
+- Un logro se guarda una sola vez por alumno (unique `id_alumno, logro_id`).

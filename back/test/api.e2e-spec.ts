@@ -149,8 +149,26 @@ describe('sesiones', () => {
     expect(sinEsfuerzo.body.errores[0].mensaje).toBe('Indicá cuánto te costó la sesión.');
 
     const cerrada = (await api().post(`/api/sesiones/${s.id}/cerrar`).set(auth).send({ esfuerzo: 7, comentario: 'Bien' }).expect(200)).body;
-    expect(cerrada).toMatchObject({ esfuerzo: 7, comentario: 'Bien' });
-    expect(cerrada.cerradaEn).toBeTruthy();
+    expect(cerrada.sesion).toMatchObject({ esfuerzo: 7, comentario: 'Bien' });
+    expect(cerrada.sesion.cerradaEn).toBeTruthy();
+    // El back calcula y devuelve los logros desbloqueados por el cierre.
+    expect(Array.isArray(cerrada.logrosNuevos)).toBe(true);
+    expect(cerrada.logrosNuevos.length).toBeGreaterThan(0);
+    // Y el estado completo (12), para que el front actualice su copia sin recalcular.
+    expect(cerrada.logros).toHaveLength(12);
+    expect(cerrada.logros).toEqual(expect.arrayContaining([expect.objectContaining({ definicion: expect.objectContaining({ id: 'primera-sesion' }), progreso: 1 })]));
+
+    // Y los persiste en logro_obtenido, sin duplicar, con la fecha del logro.
+    const datos = (await api().get('/api/datos').set(auth).expect(200)).body;
+    const logros = datos.alumnos[0].logros as { definicion: { id: string }; ganadoEn?: string }[];
+    expect(logros).toHaveLength(12);
+    const filas = (await app.get(DataSource).query(`SELECT logro_id FROM logro_obtenido WHERE id_alumno = 'alu-1'`)) as { logro_id: string }[];
+    expect(filas.length).toBeGreaterThan(0);
+    for (const l of cerrada.logrosNuevos as { id: string }[]) {
+      expect(filas.map((f) => f.logro_id)).toContain(l.id);
+      expect(logros.find((x) => x.definicion.id === l.id)?.ganadoEn).toBeTruthy();
+    }
+    expect(new Set(filas.map((f) => f.logro_id)).size).toBe(filas.length);
 
     const tarde = await api().post(`/api/sesiones/${s.id}/series`).set(auth).send({ itemId: item, pesoKg: 50, repeticiones: 10 }).expect(400);
     expect(tarde.body.mensaje).toContain('ya está cerrada');
@@ -192,7 +210,7 @@ describe('alumnos y objetivo', () => {
 describe('esquema del DER', () => {
   const db = () => app.get(DataSource);
 
-  it('tiene las 12 tablas del DER', async () => {
+  it('tiene las 12 tablas del DER más la auditoría de logros', async () => {
     const tablas = (await db().query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`)).map(
       (t: { name: string }) => t.name,
     );
@@ -204,6 +222,7 @@ describe('esquema del DER', () => {
         'ejercicio',
         'entrenador',
         'grupo_muscular',
+        'logro_obtenido',
         'objetivo',
         'plan_entrenamiento',
         'registro_peso',

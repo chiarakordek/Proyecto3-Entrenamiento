@@ -8,6 +8,7 @@ import type { NumeroDia, Sesion } from '../dominio/tipos';
 import { DetallePlanEntidad, DiaPlanEntidad, PlanEntrenamientoEntidad } from '../entidades/plan.entidades';
 import { SerieRegistradaEntidad, SesionEntidad } from '../entidades/sesion.entidades';
 import { LecturaService } from '../lectura/lectura.service';
+import { LogrosService } from '../logros/logros.service';
 import type { SerieDto } from './dto';
 
 @Injectable()
@@ -19,6 +20,7 @@ export class SesionesService {
     @InjectRepository(DiaPlanEntidad) private readonly dias: Repository<DiaPlanEntidad>,
     @InjectRepository(DetallePlanEntidad) private readonly detalles: Repository<DetallePlanEntidad>,
     private readonly lectura: LecturaService,
+    private readonly logros: LogrosService,
     private readonly db: DataSource,
   ) {}
 
@@ -80,7 +82,7 @@ export class SesionesService {
   }
 
   /** Cierra con esfuerzo (1 a 10) y comentario. Desde ahí la sesión es inmutable. */
-  async cerrar(alumnoId: string, sesionId: string, esfuerzo: number | undefined, comentario: string | undefined): Promise<Sesion> {
+  async cerrar(alumnoId: string, sesionId: string, esfuerzo: number | undefined, comentario: string | undefined) {
     const errores = validarCierreSesion(esfuerzo);
     await this.abiertaDe(alumnoId, sesionId);
     if ((await this.series.countBy({ sesionId })) === 0) errores.push({ campo: 'sesion', mensaje: 'Registrá al menos una serie antes de cerrar.' });
@@ -89,7 +91,10 @@ export class SesionesService {
       { id: sesionId },
       { esfuerzoPercibido: esfuerzo!, comentarios: comentario?.trim().slice(0, 500) || null, fechaHoraFin: ahora() },
     );
-    return (await this.lectura.sesion(sesionId))!;
+    const sesion = (await this.lectura.sesion(sesionId))!;
+    const logrosNuevos = await this.logros.sincronizar(alumnoId, sesionId);
+    const logros = await this.logros.estadoDe(alumnoId);
+    return { sesion, logrosNuevos, logros };
   }
 
   /** Descarta una sesión abierta (por ejemplo, si se salió sin anotar nada). */

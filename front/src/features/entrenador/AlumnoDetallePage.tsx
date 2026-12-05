@@ -11,7 +11,6 @@ import { Vacio } from '@/ui/base';
 import { GraficoEvolucion } from '@/ui/GraficoEvolucion';
 import { GraficoPeso } from '@/ui/GraficoPeso';
 import { Medalla } from '@/ui/Medalla';
-import { calcularLogros } from '@/domain/logros';
 import { PlanTresDias } from '@/ui/plan';
 import { FilaTipo } from '@/ui/tipo';
 
@@ -22,7 +21,7 @@ export function AlumnoDetallePage() {
   const sesiones = useSesionesDe(alumnoId);
   const { porId } = useCatalogo();
   const cerradas = useMemo(() => sesiones.filter((s) => s.cerradaEn), [sesiones]);
-  const logros = useMemo(() => calcularLogros(cerradas), [cerradas]);
+  const logros = alumno?.logros ?? [];
   const logrosGanados = logros.filter((l) => l.ganadoEn);
   const mejores = useMemo(() => [...records(cerradas).values()].sort((a, b) => b.pesoKg - a.pesoKg), [cerradas]);
 

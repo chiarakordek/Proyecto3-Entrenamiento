@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CATALOGO_SEMILLA } from '@/test/catalogo-semilla';
 import { validarItem } from '@/domain/reglas';
+import type { Sesion } from '@/domain/tipos';
 import { prescripcion } from '@/lib/formato';
 import { leer, reemplazar, VACIA } from './almacen';
-import { ErrorDominio, guardarPlan, planVacio, registrarSerie } from './api';
+import { cerrarSesion, ErrorDominio, guardarPlan, planVacio, registrarSerie } from './api';
 import { cuandoExpireLaSesion, pedir } from './http';
 
 /** Capa HTTP: formato de errores, token y actualización del almacén con la respuesta. */
@@ -66,6 +67,18 @@ describe('casos de uso', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(respuesta(201, sesion)));
     await registrarSerie('s1', 'i', { pesoKg: 40, repeticiones: 10 });
     expect(leer().sesiones).toEqual([sesion]);
+  });
+
+  it('al cerrar sesión guarda la sesión y el estado de logros que devuelve el back', async () => {
+    const abierta: Sesion = { id: 's1', alumnoId: 'alu-1', planId: 'p', dia: 1, iniciadaEn: '', ejercicios: [{ itemId: 'i', ejercicioId: 'e', series: [{ numero: 1, pesoKg: 40, repeticiones: 10 }] }] };
+    const definicion = { id: 'a-fondo', titulo: 'A fondo', comoSeGana: 'Cerrá con esfuerzo 9 o 10.', icono: 'rayo' as const, color: 1, meta: 1 };
+    const logros = [{ definicion, ganadoEn: '2026-12-05T01:00:00.000Z', progreso: 1 }];
+    reemplazar({ ...VACIA, ejercicios: CATALOGO_SEMILLA, sesiones: [abierta], alumnos: [{ id: 'alu-1', nombre: 'Lucía', email: 'lucia@entrenamiento.test', rol: 'ALUMNO', altaEn: '' }] });
+    const cerrada = { ...abierta, cerradaEn: '2026-12-05T01:00:00.000Z', esfuerzo: 9 };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(respuesta(200, { sesion: cerrada, logrosNuevos: [definicion], logros })));
+    await cerrarSesion('s1', 9, '');
+    expect(leer().sesiones[0]).toMatchObject({ id: 's1', esfuerzo: 9, cerradaEn: '2026-12-05T01:00:00.000Z' });
+    expect(leer().alumnos[0].logros).toEqual(logros);
   });
 });
 

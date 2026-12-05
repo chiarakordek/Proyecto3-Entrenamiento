@@ -8,11 +8,14 @@ import { EjercicioEntidad, GrupoMuscularEntidad, TipoEjercicioEntidad } from '..
 import { AlumnoEntidad, EntrenadorEntidad, ObjetivoEntidad, RegistroPesoEntidad } from '../entidades/personas.entidades';
 import { DetallePlanEntidad, DiaPlanEntidad, PlanEntrenamientoEntidad } from '../entidades/plan.entidades';
 import { SerieRegistradaEntidad, SesionEntidad } from '../entidades/sesion.entidades';
+import { LogroObtenidoEntidad } from '../entidades/logro.entidad';
+import { LogrosService } from '../logros/logros.service';
 import { partirNombre } from '../lectura/ensamblador';
 import { crearSemilla } from './semilla';
 
 /** Orden de borrado: primero lo que referencia, después lo referenciado (claves foráneas). */
 const ORDEN_BORRADO: EntityTarget<ObjectLiteral>[] = [
+  LogroObtenidoEntidad,
   SerieRegistradaEntidad,
   SesionEntidad,
   DetallePlanEntidad,
@@ -42,6 +45,7 @@ export class SembradorService implements OnApplicationBootstrap {
     private readonly db: DataSource,
     @InjectRepository(EntrenadorEntidad) private readonly entrenadores: Repository<EntrenadorEntidad>,
     @InjectRepository(AlumnoEntidad) private readonly alumnos: Repository<AlumnoEntidad>,
+    private readonly logros: LogrosService,
   ) {}
 
   async onApplicationBootstrap() {
@@ -52,6 +56,8 @@ export class SembradorService implements OnApplicationBootstrap {
       await this.sembrar();
       this.log.log('Base vacía: se cargaron los datos de prueba.');
     }
+    // Backfill: si la base ya tenía sesiones, se calculan los logros que corresponderían.
+    await this.logros.sincronizarTodos();
   }
 
   /** TipoEjercicio y GrupoMuscular son datos de referencia fijos (clasificación del documento). */
@@ -68,6 +74,7 @@ export class SembradorService implements OnApplicationBootstrap {
     });
     await this.asegurarClasificacion();
     await this.sembrar();
+    await this.logros.sincronizarTodos();
   }
 
   async sembrar() {

@@ -32,7 +32,7 @@ npm run build
 - **Tipografía**: Archivo (variable, con eje de ancho). Títulos y números expandidos (`.marcador`), texto en ancho normal.
 - **Animaciones de ejercicios** (`src/domain/animaciones.ts` + `src/ui/AnimacionEjercicio.tsx`): una figura articulada en SVG interpola entre poses clave; la parte que trabaja se pinta del color de su categoría y cada fase muestra su indicación. Hay 30 patrones de movimiento; los ejercicios nuevos usan uno según su grupo muscular.
 - **Didáctico**: glosario tocable (`<Termino>`), mapa del cuerpo por categoría (`MapaMuscular`), barra con los discos a cargar, escala de esfuerzo explicada, tarjetas "Cómo funciona" y lista de reglas en el editor de planes.
-- **Logros** (`src/domain/logros.ts`): 12 logros calculados del historial, con progreso visible.
+- **Logros** (definidos y calculados en el back, `back/src/dominio/logros.ts`): 12 logros con progreso visible; el front los muestra desde `alumno.logros` y los recién ganados al cerrar sesión.
 - **Festejo**: papelitos en canvas (`src/ui/Festejo.tsx`, `festejar()`), respetan "reducir movimiento".
 - **Sonido**: sintetizado con Web Audio (`src/lib/sonido.ts`), incluida la trompeta de victoria. Se silencia con el botón del parlante.
 

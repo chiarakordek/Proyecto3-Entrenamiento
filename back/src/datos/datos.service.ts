@@ -7,6 +7,7 @@ import type { Alumno, Ejercicio, Entrenador, Plan, Sesion } from '../dominio/tip
 import { AlumnoEntidad, EntrenadorEntidad } from '../entidades/personas.entidades';
 import { aEntrenador } from '../lectura/ensamblador';
 import { LecturaService } from '../lectura/lectura.service';
+import { LogrosService } from '../logros/logros.service';
 
 /** Lo que ve un usuario, en la misma forma que el almacén del front. */
 export interface Datos {
@@ -23,6 +24,7 @@ export class DatosService {
     @InjectRepository(EntrenadorEntidad) private readonly entrenadores: Repository<EntrenadorEntidad>,
     @InjectRepository(AlumnoEntidad) private readonly alumnos: Repository<AlumnoEntidad>,
     private readonly lectura: LecturaService,
+    private readonly logros: LogrosService,
   ) {}
 
   /**
@@ -30,13 +32,17 @@ export class DatosService {
    * Alumno: él, su entrenador (nombre), sus planes y sus sesiones.
    * Los dos ven el catálogo completo.
    */
+  private async conLogros(alumnos: Alumno[]): Promise<Alumno[]> {
+    return Promise.all(alumnos.map(async (a) => ({ ...a, logros: await this.logros.estadoDe(a.id) })));
+  }
+
   async de(usuario: UsuarioToken): Promise<Datos> {
     const ejercicios = await this.lectura.catalogo();
 
     if (usuario.rol === 'ENTRENADOR') {
       const yo = await this.entrenadores.findOneBy({ id: usuario.id });
       if (!yo) throw noEncontrado('El usuario');
-      const alumnos = await this.lectura.alumnosDonde({ entrenadorId: yo.id });
+      const alumnos = await this.conLogros(await this.lectura.alumnosDonde({ entrenadorId: yo.id }));
       const ids = alumnos.map((a) => a.id);
       return {
         entrenadores: [aEntrenador(yo)],
@@ -52,7 +58,7 @@ export class DatosService {
     const entrenador = yo.entrenadorId ? await this.entrenadores.findOneBy({ id: yo.entrenadorId }) : null;
     return {
       entrenadores: entrenador ? [aEntrenador(entrenador)] : [],
-      alumnos: [(await this.lectura.alumno(yo.id))!],
+      alumnos: await this.conLogros([(await this.lectura.alumno(yo.id))!]),
       ejercicios,
       planes: await this.lectura.planesDonde({ alumnoId: yo.id }),
       sesiones: await this.lectura.sesionesDonde({ alumnoId: yo.id }),

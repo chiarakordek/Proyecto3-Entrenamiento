@@ -99,7 +99,10 @@ export function instalarServidorFalso(): ServidorFalso {
       s.datos.sesiones = s.datos.sesiones.map((x) =>
         x.id === cierre[1] ? { ...x, esfuerzo: cuerpo.esfuerzo, comentario: cuerpo.comentario, cerradaEn: new Date().toISOString() } : x,
       );
-      return json(200, s.datos.sesiones.find((x) => x.id === cierre[1]));
+      const sesion = s.datos.sesiones.find((x) => x.id === cierre[1]);
+      // El back devuelve además el estado completo de logros; el servidor falso lo imita.
+      const alumno = s.datos.alumnos.find((a) => a.id === sesion?.alumnoId);
+      return json(200, { sesion, logrosNuevos: [], logros: alumno?.logros ?? [] });
     }
 
     return json(404, { mensaje: `Ruta no simulada: ${metodo} ${ruta}${query ? `?${query}` : ''}` });

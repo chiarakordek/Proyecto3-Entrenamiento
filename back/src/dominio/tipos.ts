@@ -107,11 +107,30 @@ export interface Alumno extends Usuario {
   meta?: MetaAlumno;
   /** Registros de peso corporal en el tiempo, para contrastar la evolución contra el peso ideal. */
   pesos?: { fecha: string; kg: number }[];
+  /** Logros calculados por el back (fuente de verdad) y persistidos en logro_obtenido. */
+  logros?: EstadoLogro[];
   altaEn: string;
 }
 
 export interface Entrenador extends Usuario {
   rol: 'ENTRENADOR';
+}
+
+export type IconoLogro = 'paso' | 'calendario' | 'fuego' | 'estrella' | 'trofeo' | 'pesa' | 'montana' | 'grua' | 'charla' | 'rayo' | 'tres' | 'medalla';
+
+export interface DefinicionLogro {
+  id: string;
+  titulo: string;
+  comoSeGana: string;
+  icono: IconoLogro;
+  color: number;
+  meta: number;
+}
+
+export interface EstadoLogro {
+  definicion: DefinicionLogro;
+  ganadoEn?: string;
+  progreso: number;
 }
 
 /** Valores reales logrados en una serie. */

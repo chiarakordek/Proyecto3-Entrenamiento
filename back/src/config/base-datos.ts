@@ -4,8 +4,9 @@ import { EjercicioEntidad, GrupoMuscularEntidad, TipoEjercicioEntidad } from '..
 import { AlumnoEntidad, EntrenadorEntidad, ObjetivoEntidad, RegistroPesoEntidad } from '../entidades/personas.entidades';
 import { DetallePlanEntidad, DiaPlanEntidad, PlanEntrenamientoEntidad } from '../entidades/plan.entidades';
 import { SerieRegistradaEntidad, SesionEntidad } from '../entidades/sesion.entidades';
+import { LogroObtenidoEntidad } from '../entidades/logro.entidad';
 
-/** Las 12 tablas del DER (ver docs/DER.md). */
+/** Las 12 tablas del DER más logro_obtenido (auditoría de logros). Ver docs/DER.md. */
 export const ENTIDADES = [
   TipoEjercicioEntidad,
   GrupoMuscularEntidad,
@@ -19,6 +20,7 @@ export const ENTIDADES = [
   DetallePlanEntidad,
   SesionEntidad,
   SerieRegistradaEntidad,
+  LogroObtenidoEntidad,
 ];
 
 const env = (clave: string, defecto = '') => process.env[clave] ?? defecto;

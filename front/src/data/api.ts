@@ -1,5 +1,5 @@
 import { validarCierreSesion, validarMeta, validarPlan } from '@/domain/reglas';
-import type { Alumno, Ejercicio, Entrenador, MetaAlumno, NumeroDia, Objetivo, Plan, SerieRegistrada, Sesion } from '@/domain/tipos';
+import type { Alumno, DefinicionLogro, Ejercicio, Entrenador, EstadoLogro, MetaAlumno, NumeroDia, Objetivo, Plan, SerieRegistrada, Sesion } from '@/domain/tipos';
 import { conReemplazo, escribir, leer, reemplazar, type BaseDatos } from './almacen';
 import { ErrorDominio, guardarToken, pedir } from './http';
 
@@ -165,14 +165,31 @@ export async function deshacerSerie(sesionId: string, itemId: string): Promise<S
   return conSesion(await pedir<Sesion>('DELETE', `/sesiones/${sesionId}/series/ultima?itemId=${encodeURIComponent(itemId)}`));
 }
 
-export async function cerrarSesion(sesionId: string, esfuerzo: number | undefined, comentario: string): Promise<Sesion> {
+export interface CierreSesionRespuesta {
+  sesion: Sesion;
+  logrosNuevos: DefinicionLogro[];
+  logros: EstadoLogro[];
+}
+
+export async function cerrarSesion(sesionId: string, esfuerzo: number | undefined, comentario: string): Promise<CierreSesionRespuesta> {
   const errores = validarCierreSesion(esfuerzo);
   const sesion = leer().sesiones.find((s) => s.id === sesionId);
   if (sesion && !sesion.ejercicios.some((e) => e.series.length)) {
     errores.push({ campo: 'sesion', mensaje: 'Registrá al menos una serie antes de cerrar.' });
   }
   if (errores.length) throw new ErrorDominio(errores);
-  return conSesion(await pedir<Sesion>('POST', `/sesiones/${sesionId}/cerrar`, { esfuerzo, comentario: comentario.trim() || undefined }));
+  const res = await pedir<CierreSesionRespuesta>('POST', `/sesiones/${sesionId}/cerrar`, {
+    esfuerzo,
+    comentario: comentario.trim() || undefined,
+  });
+  // La sesión y el estado completo de logros vienen del back: el almacén queda al día
+  // sin recalcular nada en el front (historial y resumen muestran lo mismo al instante).
+  escribir((d) => ({
+    ...d,
+    sesiones: conReemplazo(d.sesiones, res.sesion),
+    alumnos: d.alumnos.map((a) => (a.id === res.sesion.alumnoId ? { ...a, logros: res.logros } : a)),
+  }));
+  return res;
 }
 
 export async function descartarSesion(sesionId: string): Promise<void> {

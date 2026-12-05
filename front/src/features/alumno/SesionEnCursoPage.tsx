@@ -7,7 +7,7 @@ import { useCatalogo, usePlan, useSesionesDe } from '@/data/consultas';
 import { usaBarra } from '@/domain/discos';
 import { records, tonelajeSesion, ultimaEjecucion } from '@/domain/metricas';
 import type { ErrorRegla } from '@/domain/reglas';
-import type { Ejercicio, ItemPlan, Sesion } from '@/domain/tipos';
+import type { DefinicionLogro, Ejercicio, ItemPlan, Sesion } from '@/domain/tipos';
 import { useAlumnoActual } from '@/lib/sesion-usuario';
 import { duracion, kg, numero, prescripcion, resumenSeries, serieTexto } from '@/lib/formato';
 import { sonidos, vibrar } from '@/lib/sonido';
@@ -19,26 +19,29 @@ import { DetalleEjercicio } from '@/ui/DetalleEjercicio';
 import { festejar } from '@/ui/Festejo';
 import { Medalla } from '@/ui/Medalla';
 import { Contador } from '@/ui/pagina';
-import { logrosNuevos } from '@/domain/logros';
 import { BARRA_TIPO, EtiquetaTipo } from '@/ui/tipo';
 
 export function SesionEnCursoPage() {
   const alumno = useAlumnoActual();
   const sesiones = useSesionesDe(alumno.id);
-  const abierta = sesiones.find((s) => !s.cerradaEn);
-  const [cerradaId, setCerradaId] = useState<string | null>(null);
-  // Se recuerda qué sesión se estaba registrando: cuando el servidor confirma el cierre,
-  // la sesión deja de estar "abierta" antes de que llegue onCerrada, y no hay que redirigir.
   const enCurso = useRef<string | null>(null);
+  const abierta = sesiones.find((s) => !s.cerradaEn);
   if (abierta) enCurso.current = abierta.id;
-  const cerrada = sesiones.find((s) => s.id === (cerradaId ?? enCurso.current) && s.cerradaEn);
+  const [cierre, setCierre] = useState<{ sesion: Sesion; logrosNuevos: DefinicionLogro[] } | null>(null);
 
-  if (cerrada) return <SesionTerminada sesion={cerrada} historial={sesiones} />;
-  if (!abierta) return <Navigate to="/alumno" replace />;
-  return <Registro sesion={abierta} historial={sesiones} onCerrada={setCerradaId} />;
+  if (cierre) return <SesionTerminada sesion={cierre.sesion} historial={sesiones} logrosNuevos={cierre.logrosNuevos} />;
+  if (!abierta) {
+    // Al cerrar, el almacén se actualiza antes de que llegue la respuesta con los logros.
+    // Si veníamos de una sesión abierta, esperamos esa respuesta en vez de redirigir:
+    // así la pantalla de cierre (con los logros y récords) no se pierde.
+    const recienCerrada = enCurso.current ? sesiones.some((s) => s.id === enCurso.current && s.cerradaEn) : false;
+    if (recienCerrada) return null;
+    return <Navigate to="/alumno" replace />;
+  }
+  return <Registro sesion={abierta} historial={sesiones} onCerrada={setCierre} />;
 }
 
-function Registro({ sesion, historial, onCerrada }: { sesion: Sesion; historial: Sesion[]; onCerrada: (id: string) => void }) {
+function Registro({ sesion, historial, onCerrada }: { sesion: Sesion; historial: Sesion[]; onCerrada: (res: { sesion: Sesion; logrosNuevos: DefinicionLogro[] }) => void }) {
   const plan = usePlan(sesion.planId);
   const { porId } = useCatalogo();
   const navegar = useNavigate();
@@ -135,7 +138,7 @@ function Registro({ sesion, historial, onCerrada }: { sesion: Sesion; historial:
       </header>
 
       {cerrando ? (
-        <Cierre sesion={sesion} todoHecho={todoHecho} onVolver={() => setCerrando(false)} onCerrada={() => onCerrada(sesion.id)} />
+        <Cierre sesion={sesion} todoHecho={todoHecho} onVolver={() => setCerrando(false)} onCerrada={onCerrada} />
       ) : (
         <PantallaEjercicio
           key={item.id}
@@ -502,7 +505,7 @@ function Descanso({ hasta, total, onFin }: { hasta: number; total: number; onFin
   );
 }
 
-function Cierre({ sesion, todoHecho, onVolver, onCerrada }: { sesion: Sesion; todoHecho: boolean; onVolver: () => void; onCerrada: () => void }) {
+function Cierre({ sesion, todoHecho, onVolver, onCerrada }: { sesion: Sesion; todoHecho: boolean; onVolver: () => void; onCerrada: (res: { sesion: Sesion; logrosNuevos: DefinicionLogro[] }) => void }) {
   const [esfuerzo, setEsfuerzo] = useState<number | undefined>();
   const [comentario, setComentario] = useState('');
   const [errores, setErrores] = useState<ErrorRegla[]>([]);
@@ -512,8 +515,8 @@ function Cierre({ sesion, todoHecho, onVolver, onCerrada }: { sesion: Sesion; to
     if (cerrandoSesion) return;
     setCerrandoSesion(true);
     try {
-      await cerrarSesion(sesion.id, esfuerzo, comentario);
-      onCerrada();
+      const res = await cerrarSesion(sesion.id, esfuerzo, comentario);
+      onCerrada(res);
     } catch (e) {
       setCerrandoSesion(false);
       if (e instanceof ErrorDominio) {
@@ -559,7 +562,7 @@ function Cierre({ sesion, todoHecho, onVolver, onCerrada }: { sesion: Sesion; to
   );
 }
 
-function SesionTerminada({ sesion, historial }: { sesion: Sesion; historial: Sesion[] }) {
+function SesionTerminada({ sesion, historial, logrosNuevos }: { sesion: Sesion; historial: Sesion[]; logrosNuevos: DefinicionLogro[] }) {
   const { porId } = useCatalogo();
   const nuevos = useMemo(() => {
     const previos = records(historial.filter((s) => s.id !== sesion.id));
@@ -569,10 +572,7 @@ function SesionTerminada({ sesion, historial }: { sesion: Sesion; historial: Ses
       .map((r) => ({ ...r, ejercicio: porId.get(r.ejercicioId) as Ejercicio | undefined }));
   }, [historial, sesion, porId]);
 
-  const logros = useMemo(
-    () => logrosNuevos(historial.filter((s) => s.id !== sesion.id), historial),
-    [historial, sesion.id],
-  );
+  const logros = logrosNuevos;
 
   // Un solo festejo al llegar: trompeta y lluvia grande si hubo logro o récord; acorde y lluvia chica si no.
   const hayPremio = nuevos.length > 0 || logros.length > 0;

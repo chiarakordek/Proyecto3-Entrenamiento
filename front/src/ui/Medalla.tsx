@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import { Award, CalendarCheck, Flame, Footprints, Hash, Mountain, MessageCircle, Construction, Star, Trophy, Weight, Zap } from 'lucide-react';
-import type { DefinicionLogro, IconoLogro } from '@/domain/logros';
+import type { DefinicionLogro, IconoLogro } from '@/domain/tipos';
 import { HEX_TIPO } from './colores';
 
 const ICONOS: Record<IconoLogro, typeof Star> = {

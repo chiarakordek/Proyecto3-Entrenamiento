@@ -20,6 +20,7 @@ import { LecturaService } from './lectura/lectura.service';
 import { SembradorService } from './semilla/sembrador.service';
 import { SesionesController } from './sesiones/sesiones.controller';
 import { SesionesService } from './sesiones/sesiones.service';
+import { LogrosService } from './logros/logros.service';
 
 function secretoJwt(): string {
   if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
@@ -40,6 +41,7 @@ function secretoJwt(): string {
   controllers: [AuthController, DatosController, AlumnosController, EjerciciosController, PlanesController, SesionesController],
   providers: [
     LecturaService,
+    LogrosService,
     AuthService,
     DatosService,
     AlumnosService,

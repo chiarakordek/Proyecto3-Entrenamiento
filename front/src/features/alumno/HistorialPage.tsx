@@ -3,7 +3,6 @@ import { useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useCatalogo, useSesionesDe } from '@/data/consultas';
 import { NOMBRE_TIPO } from '@/domain/clasificacion';
-import { calcularLogros } from '@/domain/logros';
 import { records, tonelajeSesion, tonelajeTotal } from '@/domain/metricas';
 import type { Ejercicio, Sesion } from '@/domain/tipos';
 import { useAlumnoActual } from '@/lib/sesion-usuario';
@@ -24,7 +23,7 @@ export function HistorialPage() {
   const { porId } = useCatalogo();
   const cerradas = useMemo(() => sesiones.filter((s) => s.cerradaEn), [sesiones]);
   const marcas = useMemo(() => [...records(cerradas).values()].sort((a, b) => b.pesoKg - a.pesoKg), [cerradas]);
-  const logros = useMemo(() => calcularLogros(cerradas), [cerradas]);
+  const logros = alumno.logros ?? [];
   const ganados = logros.filter((l) => l.ganadoEn);
   const [verTodos, setVerTodos] = useState(false);
 

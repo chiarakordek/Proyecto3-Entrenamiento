@@ -123,6 +123,11 @@ describe('alumno: sesión', () => {
     const cerrada = servidor.datos.sesiones.find((s) => s.id === abierta.id)!;
     expect(cerrada).toMatchObject({ esfuerzo: 6, comentario: 'Molestia leve en el hombro' });
     expect(cerrada.cerradaEn).toBeTruthy();
+
+    // La pantalla de cierre se queda: no redirige sola a "Hoy" antes de leer los logros.
+    await new Promise((r) => setTimeout(r, 25));
+    expect(screen.getByText('Sesión cerrada')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /empezar día/i })).not.toBeInTheDocument();
   });
 });
 

@@ -19,7 +19,9 @@ Al arrancar con la base vacía se cargan los datos de prueba. `npm run seed` los
 
 ## Modelo
 
-Las 12 tablas del DER del grupo, con claves foráneas (diagrama y cambios en [`docs/DER.md`](../docs/DER.md)): `tipo_ejercicio`, `grupo_muscular`, `ejercicio`, `entrenador`, `alumno`, `objetivo`, `registro_peso`, `plan_entrenamiento`, `dia_plan`, `detalle_plan`, `sesion` y `serie_registrada`. Las entidades están en `src/entidades`; `src/lectura` arma con esas tablas los objetos que devuelve la API (planes con sus 3 días, sesiones con sus series), así el front recibe exactamente la forma que usa.
+Las 12 tablas del DER del grupo, con claves foráneas (diagrama y cambios en [`docs/DER.md`](../docs/DER.md)): `tipo_ejercicio`, `grupo_muscular`, `ejercicio`, `entrenador`, `alumno`, `objetivo`, `registro_peso`, `plan_entrenamiento`, `dia_plan`, `detalle_plan`, `sesion` y `serie_registrada`. Además, `logro_obtenido` guarda la auditoría de los 12 logros que calcula el back. Las entidades están en `src/entidades`; `src/lectura` arma con esas tablas los objetos que devuelve la API (planes con sus 3 días, sesiones con sus series), así el front recibe exactamente la forma que usa.
+
+Los logros se definen y calculan en `src/dominio/logros.ts` (fuente de verdad) y `src/logros/logros.service.ts` los persiste al cerrar una sesión; el front solo los muestra.
 
 Las reglas del documento están en `src/dominio/reglas.ts` (la misma copia que `front/src/domain/reglas.ts`): el front las usa para avisar al instante y el back para que no se puedan saltear.
 
@@ -56,4 +58,4 @@ Los errores de reglas responden 400 con `{ mensaje, errores: [{ campo, mensaje }
 
 ## Tests
 
-`npm test`: reglas del dominio (`src/**/*.spec.ts`) y la API completa contra una base en memoria (`test/api.e2e-spec.ts`): login, permisos por rol, planes, sesiones, vincular, objetivo y catálogo.
+`npm test`: reglas del dominio (`src/**/*.spec.ts`: plan, meta, cierre de sesión y logros) y la API completa contra una base en memoria (`test/api.e2e-spec.ts`): login, permisos por rol, planes, sesiones, logros, vincular, objetivo y catálogo.

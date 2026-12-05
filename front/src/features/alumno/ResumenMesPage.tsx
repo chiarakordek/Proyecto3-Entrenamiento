@@ -3,7 +3,6 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { ChevronLeft, ChevronRight, Quote, Scale, Star } from 'lucide-react';
 import { definirMeta, ErrorDominio } from '@/data/api';
 import { useCatalogo, useSesionesDe } from '@/data/consultas';
-import { calcularLogros } from '@/domain/logros';
 import { limitesCiclo, limitesMes, resumenPeriodo } from '@/domain/metricas';
 import { useAlumnoActual } from '@/lib/sesion-usuario';
 import { fecha, kg, mes, numero } from '@/lib/formato';
@@ -50,8 +49,8 @@ export function ResumenMesPage() {
   const resumen = useMemo(() => resumenPeriodo(sesiones, desde, hasta), [sesiones, desde, hasta]);
   const delMes = useMemo(() => sesiones.filter((s) => s.cerradaEn && s.cerradaEn >= desde && s.cerradaEn < hasta), [sesiones, desde, hasta]);
   const logrosMes = useMemo(
-    () => calcularLogros(sesiones).filter((l) => l.ganadoEn && l.ganadoEn >= desde && l.ganadoEn < hasta),
-    [sesiones, desde, hasta],
+    () => (alumno.logros ?? []).filter((l) => l.ganadoEn && l.ganadoEn >= desde && l.ganadoEn < hasta),
+    [alumno.logros, desde, hasta],
   );
   const frase = FRASES[(new Date(desde).getMonth() + alumno.nombre.length) % FRASES.length];
   const hayAnterior = sesiones.some((s) => s.cerradaEn && s.cerradaEn < desde);
