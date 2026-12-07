@@ -60,6 +60,24 @@ Todos con la contraseña `entrenar123` (se cambia con `SEMILLA_PASSWORD` en `bac
 
 Para volver a los datos de prueba: `cd back` y `npm run seed` (borra todo y los carga de nuevo).
 
+## Desplegar gratis (Render + TiDB Cloud)
+
+Todo va en un solo servicio: el back sirve también el front, así queda una sola URL. Ninguno de los dos pide tarjeta.
+
+**1. Base de datos: [TiDB Cloud](https://tidbcloud.com)** (compatible con MySQL)
+
+1. Creá una cuenta y un cluster **Starter** (gratis).
+2. En **Connect**, generá la contraseña y anotá host, puerto (4000), usuario (empieza con un prefijo, por ejemplo `xxxx.root`) y contraseña.
+
+**2. App: [Render](https://render.com)**
+
+1. **New → Web Service**, conectá GitHub y elegí este repo (rama `main`).
+2. Runtime **Node**, plan **Free**, *Build Command* `npm run build`, *Start Command* `npm start`.
+3. En **Environment** cargá: `DB_HOST`, `DB_PORT=4000`, `DB_USERNAME`, `DB_PASSWORD` (los de TiDB), `DB_SSL=true` y `JWT_SECRET` (un texto largo cualquiera).
+4. **Create Web Service**. La primera vez crea las tablas y carga los usuarios de prueba. La URL queda arriba (`https://….onrender.com`).
+
+En el plan gratis, Render duerme la app tras 15 minutos sin uso: la primera visita después tarda alrededor de un minuto en despertar. Los datos no se pierden porque están en TiDB. Cada push a `main` se vuelve a desplegar solo.
+
 ## Tests
 
 ```powershell

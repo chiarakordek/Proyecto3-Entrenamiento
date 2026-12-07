@@ -25,6 +25,9 @@ export const ENTIDADES = [
 
 const env = (clave: string, defecto = '') => process.env[clave] ?? defecto;
 
+/** DB_SSL=true: conexión cifrada, la exigen las bases en la nube (por ejemplo TiDB Cloud). En XAMPP no hace falta. */
+const ssl = () => (env('DB_SSL', 'false') === 'true' ? { minVersion: 'TLSv1.2', rejectUnauthorized: true } : undefined);
+
 /**
  * mysql: el MySQL configurado en .env.
  * sqljs: base en memoria (se pierde al cerrar). Sirve para los tests y para probar sin MySQL.
@@ -41,6 +44,7 @@ export function opcionesTypeOrm(): TypeOrmModuleOptions {
     password: env('DB_PASSWORD'),
     database: env('DB_DATABASE', 'proyecto3_entrenamiento'),
     charset: 'utf8mb4',
+    ssl: ssl(),
     entities: ENTIDADES,
     synchronize: env('DB_SYNC', 'true') !== 'false',
     logging: false,
@@ -59,6 +63,7 @@ export async function prepararBase(): Promise<void> {
     port: Number(env('DB_PORT', '3306')),
     user: env('DB_USERNAME', 'root'),
     password: env('DB_PASSWORD'),
+    ssl: ssl(),
   });
   try {
     await conexion.query(`CREATE DATABASE IF NOT EXISTS \`${nombre}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);

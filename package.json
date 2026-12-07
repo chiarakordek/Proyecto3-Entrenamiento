@@ -1,0 +1,12 @@
+{
+  "name": "proyecto3-entrenamiento",
+  "private": true,
+  "description": "Para desplegar en un solo servicio (Render): compila el front y el back, y el back sirve los dos.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "npm ci --prefix front && npm run build --prefix front && npm ci --prefix back && npm run build --prefix back",
+    "start": "npm run start --prefix back"
+  }
+}

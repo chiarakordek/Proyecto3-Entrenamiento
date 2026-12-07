@@ -1,15 +1,19 @@
 import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { prepararBase } from './config/base-datos';
+import { servirFront } from './config/front';
 import { configurarApp } from './configurar';
 
 async function arrancar() {
   // AppModule ya cargó el .env (ConfigModule.forRoot), así que acá están las credenciales.
   await prepararBase();
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   configurarApp(app);
+  const front = servirFront(app);
+  if (front) new Logger('API').log(`Sirviendo el front desde ${front}`);
   const puerto = Number(process.env.PORT || 3010);
   await app.listen(puerto);
   new Logger('API').log(`Lista en http://localhost:${puerto}/api (base: ${process.env.DB_TIPO || 'mysql'})`);
