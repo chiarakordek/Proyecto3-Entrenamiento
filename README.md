@@ -1,5 +1,11 @@
 # Proyecto 3 – MVP de entrenamiento físico
 
+[![Ver la app](https://img.shields.io/badge/Ver_la_app-Render-46E3B7?style=for-the-badge&logo=render&logoColor=white)](https://proyecto3-entrenamiento.onrender.com)
+
+**App en línea:** https://proyecto3-entrenamiento.onrender.com · Entrá con `martina@entrenamiento.test` (entrenadora) o `lucia@entrenamiento.test` (alumna), contraseña `entrenar123`.
+
+> La primera carga puede tardar alrededor de un minuto: en el plan gratis, Render duerme la app cuando no se usa.
+
 El entrenador arma planes de 3 días y los asigna; el alumno registra cada serie y cierra con su esfuerzo y comentarios; el entrenador compara lo prescrito con lo real.
 
 ```
