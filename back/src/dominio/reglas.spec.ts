@@ -68,6 +68,13 @@ describe('validarPlan', () => {
     expect(errores.map((e) => e.campo)).toEqual(expect.arrayContaining(['nombre', 'vigencia']));
   });
 
+  it('rechaza fechas que no son fechas con un mensaje propio', () => {
+    const invalida = validarPlan({ ...valido(), vigenciaDesde: '2026-02-30' }, CATALOGO_SEMILLA);
+    expect(invalida).toContainEqual(expect.objectContaining({ campo: 'vigencia', mensaje: 'La fecha no es válida. Usá el formato AAAA-MM-DD.' }));
+    const texto = validarPlan({ ...valido(), vigenciaHasta: 'no-es-fecha' }, CATALOGO_SEMILLA);
+    expect(texto).toContainEqual(expect.objectContaining({ campo: 'vigencia', mensaje: 'La fecha no es válida. Usá el formato AAAA-MM-DD.' }));
+  });
+
   it('rechaza series fuera de rango y cargas negativas', () => {
     const p = valido();
     p.dias[1].items[0] = it_('c', 'ej-sentadilla', { series: 0, cargaKg: -5 });

@@ -7,6 +7,16 @@ export interface ErrorRegla {
   mensaje: string;
 }
 
+/** Fecha ISO yyyy-mm-dd real: rechaza textos y días imposibles como 2026-02-30. */
+export function esFechaValida(valor: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(valor)) return false;
+  const [anio, mes, dia] = valor.split('-').map(Number);
+  if (mes < 1 || mes > 12 || dia < 1 || dia > 31) return false;
+  const fecha = new Date(Date.UTC(anio, mes - 1, dia));
+  fecha.setUTCFullYear(anio);
+  return fecha.getUTCFullYear() === anio && fecha.getUTCMonth() === mes - 1 && fecha.getUTCDate() === dia;
+}
+
 /** Firma de un día: el orden de ejercicios con sus parámetros. Dos días con la misma firma son iguales. */
 export function firmaDia(items: ItemPlan[]): string {
   return items
@@ -49,7 +59,7 @@ export function validarItem(item: ItemPlan, ejercicio: Ejercicio | undefined): E
  *  - cada día tiene al menos un ejercicio
  *  - los días no son iguales entre sí
  *  - cada ítem tiene parámetros válidos
- *  - la vigencia termina después de empezar
+ *  - la vigencia son fechas reales y termina después de empezar
  */
 export function validarPlan(
   plan: Pick<Plan, 'nombre' | 'dias' | 'vigenciaDesde' | 'vigenciaHasta'>,
@@ -89,6 +99,8 @@ export function validarPlan(
 
   if (!plan.vigenciaDesde || !plan.vigenciaHasta) {
     errores.push({ campo: 'vigencia', mensaje: 'Indicá desde y hasta cuándo rige el plan.' });
+  } else if (!esFechaValida(plan.vigenciaDesde) || !esFechaValida(plan.vigenciaHasta)) {
+    errores.push({ campo: 'vigencia', mensaje: 'La fecha no es válida. Usá el formato AAAA-MM-DD.' });
   } else if (plan.vigenciaHasta <= plan.vigenciaDesde) {
     errores.push({ campo: 'vigencia', mensaje: 'La fecha de fin tiene que ser posterior a la de inicio.' });
   }

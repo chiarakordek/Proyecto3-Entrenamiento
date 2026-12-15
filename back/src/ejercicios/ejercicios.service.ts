@@ -46,7 +46,13 @@ export class EjerciciosService {
     if (repetido) errores.push({ campo: 'nombre', mensaje: 'Ya existe un ejercicio con ese nombre.' });
     if (errores.length) throw new ErrorDominio(errores);
 
-    if (id && !(await this.ejercicios.exist({ where: { id } }))) throw noEncontrado('El ejercicio');
+    if (id) {
+      const anterior = await this.ejercicios.findOneBy({ id });
+      if (!anterior) throw noEncontrado('El ejercicio');
+      if (anterior.medicion !== dto.medicion && (await this.detalles.findOneBy({ ejercicioId: id }))) {
+        throw error('medicion', 'Ese ejercicio está en un plan: no se puede cambiar cómo se mide.');
+      }
+    }
     const entidad = this.ejercicios.create({
       id: id ?? nuevoId('ej'),
       nombre,

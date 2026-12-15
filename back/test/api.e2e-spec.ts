@@ -298,4 +298,14 @@ describe('catálogo', () => {
 
     await api().post('/api/ejercicios').set('Authorization', `Bearer ${await comoLucia()}`).send({}).expect(403);
   });
+
+  it('no cambia la medición de un ejercicio que ya está en un plan', async () => {
+    const auth = { Authorization: `Bearer ${await comoEntrenador()}` };
+    const catalogo = (await api().get('/api/ejercicios').set(auth).expect(200)).body;
+    const press = catalogo.find((e: { id: string }) => e.id === 'ej-press-banca');
+    const otraMedicion = press.medicion === 'REPETICIONES' ? 'TIEMPO' : 'REPETICIONES';
+    const r = await api().put(`/api/ejercicios/${press.id}`).set(auth).send({ ...press, medicion: otraMedicion }).expect(400);
+    expect(r.body.errores[0]).toMatchObject({ campo: 'medicion' });
+    expect(r.body.mensaje).toContain('no se puede cambiar cómo se mide');
+  });
 });

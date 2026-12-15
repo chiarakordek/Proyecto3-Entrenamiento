@@ -37,7 +37,7 @@ export function HistorialPage() {
     return [...grupos.entries()];
   }, [cerradas]);
 
-  const cantRecords = logros.find((l) => l.definicion.id === 'cinco-records')?.progreso ?? 0;
+  const cantRecords = marcas.length;
 
   if (cerradas.length === 0) {
     return (
