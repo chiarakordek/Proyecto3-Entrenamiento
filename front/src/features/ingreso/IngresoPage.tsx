@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import { useState, type FormEvent } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import { ErrorDominio } from '@/data/api';
 import type { ErrorRegla } from '@/domain/reglas';
 import { useUsuario } from '@/lib/sesion-usuario';
@@ -84,6 +85,7 @@ function FormIngreso() {
   const [nombre, setNombre] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [mostrarPassword, setMostrarPassword] = useState(false);
   const [errores, setErrores] = useState<ErrorRegla[]>([]);
   const [enviando, setEnviando] = useState(false);
 
@@ -134,13 +136,25 @@ function FormIngreso() {
         </Campo>
         <Campo etiqueta="Contraseña" error={error('password')} ayuda={modo === 'registro' ? 'Al menos 8 caracteres.' : undefined}>
           {(p) => (
-            <Entrada
-              {...p}
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete={modo === 'ingreso' ? 'current-password' : 'new-password'}
-            />
+            <div className="relative">
+              <Entrada
+                {...p}
+                type={mostrarPassword ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete={modo === 'ingreso' ? 'current-password' : 'new-password'}
+                className="pr-12"
+              />
+              <button
+                type="button"
+                onClick={() => setMostrarPassword((v) => !v)}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-tinta-suave hover:bg-tiza hover:text-tinta"
+                aria-label={mostrarPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                aria-pressed={mostrarPassword}
+              >
+                {mostrarPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
           )}
         </Campo>
         {general && (
